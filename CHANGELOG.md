@@ -4,6 +4,32 @@ All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versioning follows [Semantic Versioning](https://semver.org/).
 中文版本见 [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md)。
 
+## [Unreleased]
+
+## [0.6.0] - 2026-12-19
+
+### Added
+- Three new search tabs: artists, albums, podcasts (bilingual). Artists/albums drill
+  down (top-50 hot songs / full album tracks, with Play All); podcasts search returns
+  playable episodes directly (official `search/voice/get`) and reuse the existing
+  playback chain.
+- All five search kinds now go through the signed `weapi search/get`: the anonymous
+  plain `api/search/get` is silently emptied by NetEase risk control (-462); error
+  codes are passed through instead of fake-empty success.
+- Album drill-down fix: tracks live in the top-level `songs` of `v1/album/{id}`
+  (`album.songs` is always empty).
+- Docs: "Multiple agents (profiles) in one gateway" section — per-profile install
+  semantics, the built-in missing-backend hint, per-profile provisioning commands,
+  and the shared gateway-root fallback.
+
+### Fixed
+- The new portal shell force-flattened the plugin's frosted-glass panel
+  (`portal-floating.css` declares `backdrop-filter: none` at specificity (0,5,1));
+  the plugin reclaims glass + 62% translucency with `!important`, verified by a
+  cascade A/B experiment in a live portal-shell probe window.
+- Search tab row no longer squeezes (`flex-shrink:0`); horizontal scroll on narrow panels.
+- The "N songs" counter in search results now goes through the bilingual i18n messages.
+
 ## [0.5.0] - 2026-11-10
 
 ### Added

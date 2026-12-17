@@ -1,5 +1,5 @@
 import {
-  atom, Button, createBudgetedLoop, GlyphSpinner, icons, Popover, PopoverContent, PopoverTrigger,
+  atom, Button, createBudgetedLoop, GlyphSpinner, host, icons, Popover, PopoverContent, PopoverTrigger,
   randomUuid, RowButton, SearchField, STATUSBAR_AREAS, Tip, usePluginI18n,
   useQuery, useQueryClient, useValue
 } from '@hermes/plugin-sdk'
@@ -2339,8 +2339,14 @@ const EN = {
   recDailyHint: '30 songs picked for you, refreshed daily', recFm: 'Personal FM',
   recFmHint: 'Play the current FM batch', recLists: 'Recommended Playlists', recEmpty: 'Nothing to recommend yet',
   modeLoop: 'Playlist loop', modeOne: 'Single loop', modeShuffle: 'Shuffle',
-  kindSong: 'Songs', kindPlaylist: 'Playlists',
-  noPlayingNow: 'Nothing is playing yet — pick a song first'
+  kindSong: 'Songs', kindPlaylist: 'Playlists', kindArtist: 'Artists', kindAlbum: 'Albums', kindPodcast: 'Podcasts', playAll: 'Play all',
+  tracksCount: n => `${n} tracks`,
+  noPlayingNow: 'Nothing is playing yet — pick a song first',
+  backendMissingShort: 'Backend missing here',
+  backendMissingTitle: name => `Profile "${name}" has no NetEase backend`,
+  backendMissingBody: 'The status-bar player is app-level, but login, playlists and audio links come from a per-profile backend. Install it for this profile, then reopen the panel:',
+  backendMissingRemote: 'Connected to a remote gateway? Run the same command on that host instead.',
+  backendMissingRetry: 'Re-check', backendMissingCopy: 'Copy command', backendMissingCopied: 'Copied'
 }
 const LOCALES = {
   en: EN,
@@ -2374,8 +2380,14 @@ const LOCALES = {
     recDailyHint: '每天 30 首根据你的口味生成', recFm: '私人 FM',
     recFmHint: '播放电台当前推荐的一批歌曲', recLists: '推荐歌单', recEmpty: '暂无推荐，稍后再试',
     modeLoop: '列表循环', modeOne: '单曲循环', modeShuffle: '随机播放',
-    kindSong: '单曲', kindPlaylist: '歌单',
-    noPlayingNow: '当前没有播放，先去挑一首吧'
+    kindSong: '单曲', kindPlaylist: '歌单', kindArtist: '歌手', kindAlbum: '专辑', kindPodcast: '播客', playAll: '播放全部',
+    tracksCount: n => `${n} 首`,
+    noPlayingNow: '当前没有播放，先去挑一首吧',
+    backendMissingShort: '此 profile 未装后端',
+    backendMissingTitle: name => `当前 profile「${name}」还没有安装网易云后端`,
+    backendMissingBody: '状态栏界面是全局的，但登录、歌单、播放链接来自按 profile 安装的后端。在这个 profile 上装好并重开面板即可：',
+    backendMissingRemote: '如果当前连的是远端网关，请到那台主机上执行同样的命令。',
+    backendMissingRetry: '重新检测', backendMissingCopy: '复制命令', backendMissingCopied: '已复制'
   }
 }
 
@@ -2387,9 +2399,20 @@ const CSS = `
 .hermes-ncm-wave-layer>span{text-align:center;min-width:0}
 .hermes-ncm-wave[data-active=true]{color:var(--ui-accent);opacity:1}
 .hermes-ncm-bar .ncm-name{max-width:132px;min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;text-align:left}
+.hermes-ncm-down{opacity:.6}
+.hermes-ncm-missing{display:flex;flex-direction:column;gap:8px;padding:12px 12px 8px;font-size:12px;color:var(--ui-text-secondary)}
+.hermes-ncm-missingtitle{font-size:13px;color:var(--ui-text-primary)}
+.hermes-ncm-missing code{display:block;padding:8px;border:1px solid var(--ui-stroke-secondary);border-radius:6px;font-family:var(--font-mono,monospace);font-size:11px;white-space:pre-wrap;word-break:break-all;color:var(--ui-text-primary)}
+.hermes-ncm-missingrow{display:flex;gap:6px}
 .hermes-ncm-action{width:20px;height:20px;padding:0;flex-shrink:0}
 .hermes-ncm-glyph{display:flex;align-items:center;justify-content:center;font-size:12px;line-height:1}
-.hermes-ncm-panel{width:360px;max-width:calc(100vw - 24px);--popover-surface:color-mix(in srgb,var(--ui-bg-elevated) 62%,transparent);backdrop-filter:blur(12px) saturate(1.25);-webkit-backdrop-filter:blur(12px) saturate(1.25)}
+.hermes-ncm-panel{width:360px;max-width:calc(100vw - 24px)}
+/* 玻璃面板自持声明：新版 portal 壳（portal-floating.css）用 :root[data-shell=portal][.dark]
+   :is([data-slot=popover-content]:not([data-variant=accent]),…) 把浮层强制实心+backdrop-filter:none，
+   特异度高达 (0,5,1)，后置插件 CSS 拼特异度不稳（实测被压），故用 !important 固定夺回毛玻璃。
+   已在带 portal 壳的探针窗口做级联对照实验验证：裸面板 blur:none，本规则 blur(12px)+62% 半透明。 */
+.hermes-ncm-panel[data-slot=popover-content]{--popover-surface:color-mix(in srgb,var(--ui-bg-elevated) 62%,transparent) !important;background-color:var(--popover-surface) !important;backdrop-filter:blur(12px) saturate(1.25) !important;-webkit-backdrop-filter:blur(12px) saturate(1.25) !important}
+.hermes-ncm-panel[data-slot=popover-content] [data-slot=popover-arrow]{backdrop-filter:blur(12px) saturate(1.25) !important;-webkit-backdrop-filter:blur(12px) saturate(1.25) !important}
 .hermes-ncm-tabs{display:flex;gap:2px;padding:2px 4px 6px}
 .hermes-ncm-body{max-height:320px;overflow-y:auto;overscroll-behavior:contain}
 .hermes-ncm-hint{padding:14px 10px;font-size:11px;color:var(--ui-text-tertiary);text-align:center}
@@ -2431,7 +2454,7 @@ const CSS = `
 .hermes-ncm-avatar{width:34px;height:34px;border-radius:50%;object-fit:cover}
 .hermes-ncm-plhead{display:flex;align-items:center;gap:4px;padding:6px 8px;font-size:12px;color:var(--ui-text-primary)}
 .hermes-ncm-playcount{font-size:10px;color:var(--ui-text-quaternary)}
-.hermes-ncm-chip{font-size:11px;opacity:.5;border-radius:999px;padding:0 8px}
+.hermes-ncm-chip{font-size:11px;opacity:.5;border-radius:999px;padding:0 8px;flex-shrink:0}
 .hermes-ncm-chip[aria-pressed=true]{opacity:1;color:var(--ui-accent);background:var(--chrome-action-hover)}
 .hermes-ncm-glyph svg{width:1em;height:1em;display:block}
 input[type=range].hermes-ncm-range{-webkit-appearance:none;appearance:none;height:12px;background:transparent;cursor:pointer}
@@ -2563,6 +2586,25 @@ function createPlayer(ctx) {
     }
   }
   const post = (path, body) => rest(path, { method: 'POST', body: body || {} })
+
+  // Backend availability — the desktop half is app-level and renders even when
+  // the active profile/gateway has no `plugins/netease-cloud` backend mounted.
+  // Probe /health (retry once) and degrade the UI instead of showing a dead player.
+  const backend = atom({ state: 'checking', profile: '' })
+  let probeSeq = 0
+  async function probeBackend() {
+    let profile = 'default'
+    try { profile = String(host.state.profile.get() || 'default') } catch { /* older shells */ }
+    const seq = ++probeSeq
+    backend.set({ state: 'checking', profile })
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const result = await rest('/health')
+      if (seq !== probeSeq) return
+      if (result.ok) { backend.set({ state: 'ok', profile }); return }
+      await new Promise(resolve => setTimeout(resolve, 1200))
+    }
+    if (seq === probeSeq) backend.set({ state: 'missing', profile })
+  }
 
   // ---- audio spectrum (drives the status-bar visualiser) -----------------
   let audioCtx = null, analyser = null, visualSource = null, bins = null, visualBroken = false
@@ -2861,7 +2903,7 @@ function createPlayer(ctx) {
   })
 
   return { queue, status, error, pos, dur, volume, lyric, likedIds, account, open, showLyric,
-    rest, post, playFrom, next, previous, toggle, seek, setVolume, mute, cycleMode, toggleLike, refreshAccount, currentRow, mode, readSpectrum, diag }
+    rest, post, playFrom, next, previous, toggle, seek, setVolume, mute, cycleMode, toggleLike, refreshAccount, currentRow, mode, readSpectrum, diag, backend, probeBackend }
 }
 
 // ------------------------------------------------------------ components ---
@@ -2972,10 +3014,10 @@ function SearchTab({ player }) {
   const [search, setSearch] = useState('')
   const [query, setQuery] = useState('')
   const [kind, setKind] = useState('song')
-  const [openPl, setOpenPl] = useState(null)
+  const [drill, setDrill] = useState(null)
   const text = search.trim()
   useEffect(() => { const timer = setTimeout(() => setQuery(text), 350); return () => clearTimeout(timer) }, [text])
-  useEffect(() => setOpenPl(null), [query, kind])
+  useEffect(() => setDrill(null), [query, kind])
   const result = useQuery({
     queryKey: [ID, 'search', kind, query],
     queryFn: () => player.post('/search', { q: query, kind, limit: 30 }),
@@ -2985,23 +3027,44 @@ function SearchTab({ player }) {
   const data = text === query ? result.data : null
   const songs = data?.ok ? data.songs || [] : []
   const playlists = data?.ok ? data.playlists || [] : []
-  if (openPl) return jsx(PlaylistOpen, { player, pl: openPl, onBack: () => setOpenPl(null) })
+  const artists = data?.ok ? data.artists || [] : []
+  const albums = data?.ok ? data.albums || [] : []
+  if (drill?.type === 'playlist') return jsx(PlaylistOpen, { player, pl: drill.pl, onBack: () => setDrill(null) })
+  if (drill) return jsx(DrillOpen, { player, drill, onBack: () => setDrill(null) })
   const hint = pending ? t('searching')
     : text ? (data && !data.ok ? (data.error || t('loadError')) : t('noResults')) : t('searchHint')
+  const chip = (key) => jsx(Button, { variant: 'ghost', size: 'micro', className: 'hermes-ncm-chip', 'aria-pressed': kind === key,
+    onClick: () => setKind(key), children: t(KIND_KEYS[key]) })
   return jsxs('div', { children: [
     jsx('div', { className: 'hermes-ncm-tabs', children: jsx(SearchField, { value: search, onChange: setSearch, placeholder: t('search'),
       trailingAction: pending ? jsx(GlyphSpinner, { ariaLabel: t('searching') }) : null }) }),
-    jsxs('div', { className: 'hermes-ncm-tabs', children: [
-      jsx(Button, { variant: 'ghost', size: 'micro', className: 'hermes-ncm-chip', 'aria-pressed': kind === 'song',
-        onClick: () => setKind('song'), children: t('kindSong') }),
-      jsx(Button, { variant: 'ghost', size: 'micro', className: 'hermes-ncm-chip', 'aria-pressed': kind === 'playlist',
-        onClick: () => setKind('playlist'), children: t('kindPlaylist') })
-    ] }),
+    jsxs('div', { className: 'hermes-ncm-tabs', children: [chip('song'), chip('artist'), chip('album'), chip('playlist'), chip('podcast')] }),
     jsx('div', { className: 'hermes-ncm-body', children: pending ? jsx('div', { className: 'hermes-ncm-hint', children: hint })
-      : kind === 'playlist' && playlists.length ? playlists.map(pl => jsx(PlaylistRow, { pl, onOpen: setOpenPl }, pl.id))
-      : kind !== 'playlist' && songs.length ? songs.map((row, i) => jsx(SongRow, { player, row, list: songs, index: i }, row.id))
+      : kind === 'playlist' && playlists.length ? playlists.map(pl => jsx(PlaylistRow, { pl, onOpen: p => setDrill({ type: 'playlist', pl: p }) }, pl.id))
+      : kind === 'artist' && artists.length ? artists.map(a => jsx(PlaylistRow, {
+          pl: { id: a.id, name: a.name, cover: a.cover,
+            creator: [a.alias, a.songCount ? t('tracksCount', a.songCount) : ''].filter(Boolean).join(' · ') },
+          onOpen: p => setDrill({ type: 'artist', id: p.id, name: p.name }) }, a.id))
+      : kind === 'album' && albums.length ? albums.map(a => jsx(PlaylistRow, {
+          pl: { id: a.id, name: a.name, cover: a.cover,
+            creator: [a.artist, a.trackCount ? t('tracksCount', a.trackCount) : ''].filter(Boolean).join(' · ') },
+          onOpen: p => setDrill({ type: 'album', id: p.id, name: p.name }) }, a.id))
+      : (kind === 'song' || kind === 'podcast') && songs.length ? songs.map((row, i) => jsx(SongRow, { player, row, list: songs, index: i }, row.id))
       : jsx('div', { className: 'hermes-ncm-hint', children: hint }) })
   ] })
+}
+const KIND_KEYS = { song: 'kindSong', playlist: 'kindPlaylist', artist: 'kindArtist', album: 'kindAlbum', podcast: 'kindPodcast' }
+
+function DrillOpen({ player, drill, onBack }) {
+  const t = usePluginI18n(ID)
+  const detail = useQuery({
+    queryKey: [ID, 'drill', drill.type, drill.id],
+    queryFn: () => player.post(`/${drill.type}`, { id: drill.id }),
+    staleTime: 300000, retry: false
+  })
+  const songs = detail.data?.ok ? detail.data.songs || [] : []
+  return jsx(InlineSongs, { player, title: detail.data?.name || drill.name || '', songs, onBack,
+    empty: detail.data && !detail.data.ok ? (detail.data.error || t('loadError')) : t('recEmpty') })
 }
 
 function PlaylistRow({ pl, onOpen }) {
@@ -3074,16 +3137,18 @@ function PlaylistsTab({ player }) {
     : rows.map(pl => jsx(PlaylistRow, { pl, onOpen: setSelected }, pl.id)) })
 }
 
-function InlineSongs({ player, title, songs, onBack }) {
+function InlineSongs({ player, title, songs, onBack, empty }) {
   const t = usePluginI18n(ID)
   return jsxs('div', { children: [
     jsxs('div', { className: 'hermes-ncm-plhead', children: [
       jsx(Button, { variant: 'ghost', size: 'micro', onClick: onBack, children: `‹ ${t('back')}` }),
-      jsx('span', { className: 'hermes-ncm-rowtitle', children: title })
+      jsx('span', { className: 'hermes-ncm-rowtitle', children: title }),
+      songs.length ? jsx(Button, { variant: 'ghost', size: 'micro', className: 'hermes-ncm-chip',
+        onClick: () => player.playFrom(songs, 0), children: t('playAll') }) : null
     ] }),
     jsx('div', { className: 'hermes-ncm-body', children: songs.length ? songs.map((row, i) =>
       jsx(SongRow, { player, row, list: songs, index: i }, `rec-${row.id}-${i}`))
-      : jsx('div', { className: 'hermes-ncm-hint', children: t('recEmpty') }) })
+      : jsx('div', { className: 'hermes-ncm-hint', children: empty || t('recEmpty') }) })
   ] })
 }
 
@@ -3392,10 +3457,34 @@ function NowTab({ player, setTab }) {
   ] })
 }
 
+function BackendMissing({ player, ctx }) {
+  const t = usePluginI18n(ID)
+  const backend = useValue(player.backend)
+  const [copied, setCopied] = useState(false)
+  const scope = backend.profile && backend.profile !== 'default' ? `-p ${backend.profile} ` : ''
+  const cmd = `hermes ${scope}plugins install BoosterCore/hermes-netease-cloud && hermes ${scope}plugins enable netease-cloud`
+  return jsxs('div', { className: 'hermes-ncm-missing', children: [
+    jsx('div', { className: 'hermes-ncm-missingtitle', children: t('backendMissingTitle', backend.profile || 'default') }),
+    jsx('div', { children: t('backendMissingBody') }),
+    jsx('code', { children: cmd }),
+    jsx('div', { children: t('backendMissingRemote') }),
+    jsxs('div', { className: 'hermes-ncm-missingrow', children: [
+      jsx(Button, { variant: 'secondary', size: 'micro', onClick: async () => {
+        let done = false
+        try { done = await ctx.os?.writeClipboard?.(cmd) !== false } catch { done = false }
+        if (done) { setCopied(true); setTimeout(() => setCopied(false), 1500) }
+      }, children: t(copied ? 'backendMissingCopied' : 'backendMissingCopy') }),
+      jsx(Button, { variant: 'ghost', size: 'micro', onClick: () => void player.probeBackend(), children: t('backendMissingRetry') })
+    ] })
+  ] })
+}
+
 function Panel({ player, ctx }) {
   const t = usePluginI18n(ID)
   const [tab, setTab] = useState(() => player.currentRow() ? 'now' : 'search')
   const showLyric = useValue(player.showLyric)
+  const backend = useValue(player.backend)
+  if (backend.state === 'missing') return jsxs('div', { children: [jsx(BackendMissing, { player, ctx }), jsx(Footer, { player, ctx })] })
   const tabs = [['now', t('tabNow')], ['rec', t('tabRec')], ['search', t('tabSearch')], ['liked', t('tabLiked')], ['playlists', t('tabPlaylists')], ['account', t('tabAccount')]]
   return jsxs('div', { children: [
     showLyric ? jsx(LyricView, { player }) : null,
@@ -3417,12 +3506,15 @@ function NcmBar({ player, ctx }) {
   const status = useValue(player.status)
   const open = useValue(player.open)
   const liked = useValue(player.likedIds)
+  const backend = useValue(player.backend)
+  useEffect(() => { if (open) void player.probeBackend() }, [open])
+  const missing = backend.state === 'missing'
   const row = queue.list[queue.index]
   const playing = status === 'playing'
   const isLiked = row ? liked.includes(row.id) : false
   const Play = ic('Play', '▶'), Pause = ic('Pause', '⏸')
-  const label = row ? `${row.name}${row.artists ? ` — ${row.artists}` : ''}` : t('idle')
-  return jsxs('div', { className: 'hermes-ncm-bar', children: [
+  const label = missing ? t('backendMissingShort') : row ? `${row.name}${row.artists ? ` — ${row.artists}` : ''}` : t('idle')
+  return jsxs('div', { className: `hermes-ncm-bar${missing ? ' hermes-ncm-down' : ''}`, children: [
     jsx(MiniWave, { player }),
     jsxs(Popover, { open, onOpenChange: value => player.open.set(value), children: [
       jsx(PopoverTrigger, { asChild: true, children: jsx(Button, { variant: 'ghost', size: 'micro',
@@ -3430,11 +3522,13 @@ function NcmBar({ player, ctx }) {
       jsx(PopoverContent, { side: 'top', align: 'end', className: 'hermes-ncm-panel', 'aria-label': t('netease'),
         children: jsx(Panel, { player, ctx }) })
     ] }),
-    jsx(Action, { label: t('prev'), icon: ic('SkipBack', '⏮'), onClick: () => player.previous() }),
-    jsx(Action, { label: t(playing ? 'pause' : 'play'), icon: playing ? Pause : Play, busy: status === 'loading', onClick: player.toggle }),
-    jsx(Action, { label: t('next'), icon: ic('SkipForward', '⏭'), onClick: () => player.next() }),
-    row ? jsx(Action, { label: t(isLiked ? 'unlike' : 'like'), icon: ic('Heart', '♥'), pressed: isLiked,
-      className: 'hermes-ncm-barheart', onClick: () => void player.toggleLike(row) }) : null
+    ...(missing ? [] : [
+      jsx(Action, { label: t('prev'), icon: ic('SkipBack', '⏮'), onClick: () => player.previous() }),
+      jsx(Action, { label: t(playing ? 'pause' : 'play'), icon: playing ? Pause : Play, busy: status === 'loading', onClick: player.toggle }),
+      jsx(Action, { label: t('next'), icon: ic('SkipForward', '⏭'), onClick: () => player.next() }),
+      row ? jsx(Action, { label: t(isLiked ? 'unlike' : 'like'), icon: ic('Heart', '♥'), pressed: isLiked,
+        className: 'hermes-ncm-barheart', onClick: () => void player.toggleLike(row) }) : null
+    ])
   ] })
 }
 
@@ -3450,7 +3544,11 @@ export default {
     document.head.append(style)
     ctx.onDispose(() => style.remove())
     const player = createPlayer(ctx)
+    void player.probeBackend()
     void player.refreshAccount()
+    let unsubProfile = null
+    try { unsubProfile = host.state.profile.subscribe(() => void player.probeBackend()) } catch { /* older shells */ }
+    ctx.onDispose(() => { try { unsubProfile?.() } catch { /* already gone */ } })
     ctx.register({ id: 'player', area: STATUSBAR_AREAS.right, order: 11, render: () => jsx(NcmBar, { player, ctx }) })
   }
 }

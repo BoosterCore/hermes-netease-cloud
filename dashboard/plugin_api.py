@@ -377,8 +377,11 @@ async def search(request: Request):
     kind = str(body.get("kind") or "song")
     try:
         if kind == "playlist":
-            res = _http("https://music.163.com/api/search/get",
-                        {"s": query, "type": 1000, "limit": limit, "offset": offset})
+            # 统一走签名 weapi：匿名裸 api/search/get 会被风控(-462)静默掏空结果
+            res = _weapi("search/get",
+                         {"s": query, "type": 1000, "limit": limit, "offset": offset, "total": True})
+            if res.get("code") not in (200, None):
+                return {"ok": False, "error": f"search code {res.get('code')}"}
             rows = []
             for p in (res.get("result") or {}).get("playlists") or []:
                 creator = p.get("creator")
@@ -393,9 +396,55 @@ async def search(request: Request):
                              "playCount": p.get("playCount", 0), "trackCount": p.get("trackCount", 0),
                              "creator": creator or ""})
             return {"ok": True, "playlists": rows}
-        res = _http("https://music.163.com/api/search/get",
-                    {"s": query, "type": 1, "limit": limit, "offset": offset})
-        songs = ((res.get("result") or {}).get("songs")) or []
+        if kind == "artist":
+            res = _weapi("search/get",
+                         {"s": query, "type": 100, "limit": limit, "offset": offset, "total": True})
+            if res.get("code") not in (200, None):
+                return {"ok": False, "error": f"search code {res.get('code')}"}
+            rows = []
+            for a in (res.get("result") or {}).get("artists") or []:
+                alias = a.get("alias") or []
+                rows.append({"id": a.get("id"), "name": a.get("name", ""),
+                             "cover": _pic(a.get("picUrl", "")),
+                             "alias": " / ".join(x for x in alias if x),
+                             "albumCount": a.get("albumSize", 0), "songCount": a.get("musicSize", 0)})
+            return {"ok": True, "artists": rows}
+        if kind == "album":
+            res = _weapi("search/get",
+                         {"s": query, "type": 10, "limit": limit, "offset": offset, "total": True})
+            if res.get("code") not in (200, None):
+                return {"ok": False, "error": f"search code {res.get('code')}"}
+            rows = []
+            for a in (res.get("result") or {}).get("albums") or []:
+                artists = a.get("artists") or ([a.get("artist")] if isinstance(a.get("artist"), dict) else [])
+                rows.append({"id": a.get("id"), "name": a.get("name", ""),
+                             "cover": _pic(a.get("picUrl", "") or a.get("blurPicUrl", "")),
+                             "artist": " / ".join(x.get("name", "") for x in artists if isinstance(x, dict) and x.get("name")),
+                             "trackCount": a.get("size", 0),
+                             "publishTime": a.get("publishTime", 0)})
+            return {"ok": True, "albums": rows}
+        if kind == "podcast":
+            # 播客节目搜索：weapi search/voice/get（type=2000 那套老接口已静默返空）
+            res = _weapi("search/voice/get",
+                         {"keyword": query, "scene": "normal", "limit": limit, "offset": offset})
+            rows = []
+            for r0 in (res.get("data") or {}).get("resources") or []:
+                base = r0.get("baseInfo") or {}
+                song = base.get("mainSong") or {}
+                if not song.get("id"):
+                    continue
+                row = _song_row(song)
+                dj = base.get("dj") or {}
+                if not row["artists"] and dj.get("nickname"):
+                    row["artists"] = dj.get("nickname")
+                rows.append(row)
+            return {"ok": True, "songs": rows}
+        # kind == "song"：同样走签名 weapi（type=1），规避匿名风控
+        res = _weapi("search/get",
+                     {"s": query, "type": 1, "limit": limit, "offset": offset, "total": True})
+        if res.get("code") not in (200, None):
+            return {"ok": False, "error": f"search code {res.get('code')}"}
+        songs = (res.get("result") or {}).get("songs") or []
         # the legacy search payload omits album.picUrl — one batched v3 detail
         # call refills covers (and keeps working if it fails: rows just lack pic).
         pics: dict = {}
@@ -418,6 +467,47 @@ async def search(request: Request):
         return {"ok": True, "songs": rows}
     except Exception as exc:
         return {"ok": False, "error": f"search failed: {exc}"}
+
+
+@router.post("/artist")
+async def artist_tracks(request: Request):
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    try:
+        artist_id = int(body.get("id"))
+    except (TypeError, ValueError):
+        return {"ok": False, "error": "bad id"}
+    try:
+        res = _weapi("v1/artist/songs",
+                     {"id": artist_id, "order": "hot", "limit": 50, "offset": 0}, _load_cookies())
+        songs = [_song_row(s) for s in res.get("songs") or [] if isinstance(s, dict)]
+        return {"ok": True, "songs": songs}
+    except Exception as exc:
+        return {"ok": False, "error": f"artist failed: {exc}"}
+
+
+@router.post("/album")
+async def album_tracks(request: Request):
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    try:
+        album_id = int(body.get("id"))
+    except (TypeError, ValueError):
+        return {"ok": False, "error": "bad id"}
+    try:
+        # weapi v1/album/{id}：曲目在响应顶层 songs（album.songs 恒为空），早期"掏空"判断是取错路径
+        res = _weapi(f"v1/album/{album_id}", {}, _load_cookies())
+        if res.get("code") != 200:
+            return {"ok": False, "error": f"album code {res.get('code')}"}
+        album = res.get("album") or {}
+        songs = [_song_row(s) for s in res.get("songs") or [] if isinstance(s, dict)]
+        return {"ok": True, "name": album.get("name", ""), "songs": songs}
+    except Exception as exc:
+        return {"ok": False, "error": f"album failed: {exc}"}
 
 
 @router.post("/url")
