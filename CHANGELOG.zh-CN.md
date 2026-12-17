@@ -3,6 +3,24 @@
 本项目的全部重要变更都记录在这里。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
 英文版见 [CHANGELOG.md](CHANGELOG.md)。
 
+## [未发布]
+
+### 新增
+- 搜索新增三个分类标签：歌手、专辑、播客（双语）。歌手/专辑可下钻
+  （歌手热歌 50 首 / 专辑全曲目，配「播放全部」）；播客直接搜单集
+  （官方 `search/voice/get`），复用现有播放链，即点即播。
+- 五个搜索分类统一改走签名 `weapi search/get`：匿名裸 `api/search/get` 已被
+  网易云风控静默掏空（-462），并透传错误码，不再假成功空列表。
+- 专辑下钻修正：曲目在 `v1/album/{id}` 响应顶层 `songs`（`album.songs` 恒空）。
+
+### 修复
+- 新版桌面壳（portal 重设计）把插件面板毛玻璃强制成实心：壳侧
+  `portal-floating.css` 以特异度 (0,5,1) 声明 `backdrop-filter:none`，插件侧改用
+  `!important` 稳定夺回毛玻璃 + 62% 半透明。已在 portal 壳探针窗口做级联对照
+  实验验证（裸面板 blur:none → 插件面板 blur(12px)）。
+- 搜索分类标签行禁止被压缩（`flex-shrink:0`），窄面板下横向滚动。
+- 搜索列表「N 首」计数改走双语 i18n 消息，不再硬插值。
+
 ## [0.5.0] - 2026-11-10
 
 ### 新增

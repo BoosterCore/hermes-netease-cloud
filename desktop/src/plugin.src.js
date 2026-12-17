@@ -40,7 +40,8 @@ const EN = {
   recDailyHint: '30 songs picked for you, refreshed daily', recFm: 'Personal FM',
   recFmHint: 'Play the current FM batch', recLists: 'Recommended Playlists', recEmpty: 'Nothing to recommend yet',
   modeLoop: 'Playlist loop', modeOne: 'Single loop', modeShuffle: 'Shuffle',
-  kindSong: 'Songs', kindPlaylist: 'Playlists',
+  kindSong: 'Songs', kindPlaylist: 'Playlists', kindArtist: 'Artists', kindAlbum: 'Albums', kindPodcast: 'Podcasts', playAll: 'Play all',
+  tracksCount: n => `${n} tracks`,
   noPlayingNow: 'Nothing is playing yet — pick a song first',
   backendMissingShort: 'Backend missing here',
   backendMissingTitle: name => `Profile "${name}" has no NetEase backend`,
@@ -80,7 +81,8 @@ const LOCALES = {
     recDailyHint: '每天 30 首根据你的口味生成', recFm: '私人 FM',
     recFmHint: '播放电台当前推荐的一批歌曲', recLists: '推荐歌单', recEmpty: '暂无推荐，稍后再试',
     modeLoop: '列表循环', modeOne: '单曲循环', modeShuffle: '随机播放',
-    kindSong: '单曲', kindPlaylist: '歌单',
+    kindSong: '单曲', kindPlaylist: '歌单', kindArtist: '歌手', kindAlbum: '专辑', kindPodcast: '播客', playAll: '播放全部',
+    tracksCount: n => `${n} 首`,
     noPlayingNow: '当前没有播放，先去挑一首吧',
     backendMissingShort: '此 profile 未装后端',
     backendMissingTitle: name => `当前 profile「${name}」还没有安装网易云后端`,
@@ -105,7 +107,13 @@ const CSS = `
 .hermes-ncm-missingrow{display:flex;gap:6px}
 .hermes-ncm-action{width:20px;height:20px;padding:0;flex-shrink:0}
 .hermes-ncm-glyph{display:flex;align-items:center;justify-content:center;font-size:12px;line-height:1}
-.hermes-ncm-panel{width:360px;max-width:calc(100vw - 24px);--popover-surface:color-mix(in srgb,var(--ui-bg-elevated) 62%,transparent);backdrop-filter:blur(12px) saturate(1.25);-webkit-backdrop-filter:blur(12px) saturate(1.25)}
+.hermes-ncm-panel{width:360px;max-width:calc(100vw - 24px)}
+/* 玻璃面板自持声明：新版 portal 壳（portal-floating.css）用 :root[data-shell=portal][.dark]
+   :is([data-slot=popover-content]:not([data-variant=accent]),…) 把浮层强制实心+backdrop-filter:none，
+   特异度高达 (0,5,1)，后置插件 CSS 拼特异度不稳（实测被压），故用 !important 固定夺回毛玻璃。
+   已在带 portal 壳的探针窗口做级联对照实验验证：裸面板 blur:none，本规则 blur(12px)+62% 半透明。 */
+.hermes-ncm-panel[data-slot=popover-content]{--popover-surface:color-mix(in srgb,var(--ui-bg-elevated) 62%,transparent) !important;background-color:var(--popover-surface) !important;backdrop-filter:blur(12px) saturate(1.25) !important;-webkit-backdrop-filter:blur(12px) saturate(1.25) !important}
+.hermes-ncm-panel[data-slot=popover-content] [data-slot=popover-arrow]{backdrop-filter:blur(12px) saturate(1.25) !important;-webkit-backdrop-filter:blur(12px) saturate(1.25) !important}
 .hermes-ncm-tabs{display:flex;gap:2px;padding:2px 4px 6px}
 .hermes-ncm-body{max-height:320px;overflow-y:auto;overscroll-behavior:contain}
 .hermes-ncm-hint{padding:14px 10px;font-size:11px;color:var(--ui-text-tertiary);text-align:center}
@@ -147,7 +155,7 @@ const CSS = `
 .hermes-ncm-avatar{width:34px;height:34px;border-radius:50%;object-fit:cover}
 .hermes-ncm-plhead{display:flex;align-items:center;gap:4px;padding:6px 8px;font-size:12px;color:var(--ui-text-primary)}
 .hermes-ncm-playcount{font-size:10px;color:var(--ui-text-quaternary)}
-.hermes-ncm-chip{font-size:11px;opacity:.5;border-radius:999px;padding:0 8px}
+.hermes-ncm-chip{font-size:11px;opacity:.5;border-radius:999px;padding:0 8px;flex-shrink:0}
 .hermes-ncm-chip[aria-pressed=true]{opacity:1;color:var(--ui-accent);background:var(--chrome-action-hover)}
 .hermes-ncm-glyph svg{width:1em;height:1em;display:block}
 input[type=range].hermes-ncm-range{-webkit-appearance:none;appearance:none;height:12px;background:transparent;cursor:pointer}
@@ -707,10 +715,10 @@ function SearchTab({ player }) {
   const [search, setSearch] = useState('')
   const [query, setQuery] = useState('')
   const [kind, setKind] = useState('song')
-  const [openPl, setOpenPl] = useState(null)
+  const [drill, setDrill] = useState(null)
   const text = search.trim()
   useEffect(() => { const timer = setTimeout(() => setQuery(text), 350); return () => clearTimeout(timer) }, [text])
-  useEffect(() => setOpenPl(null), [query, kind])
+  useEffect(() => setDrill(null), [query, kind])
   const result = useQuery({
     queryKey: [ID, 'search', kind, query],
     queryFn: () => player.post('/search', { q: query, kind, limit: 30 }),
@@ -720,23 +728,44 @@ function SearchTab({ player }) {
   const data = text === query ? result.data : null
   const songs = data?.ok ? data.songs || [] : []
   const playlists = data?.ok ? data.playlists || [] : []
-  if (openPl) return jsx(PlaylistOpen, { player, pl: openPl, onBack: () => setOpenPl(null) })
+  const artists = data?.ok ? data.artists || [] : []
+  const albums = data?.ok ? data.albums || [] : []
+  if (drill?.type === 'playlist') return jsx(PlaylistOpen, { player, pl: drill.pl, onBack: () => setDrill(null) })
+  if (drill) return jsx(DrillOpen, { player, drill, onBack: () => setDrill(null) })
   const hint = pending ? t('searching')
     : text ? (data && !data.ok ? (data.error || t('loadError')) : t('noResults')) : t('searchHint')
+  const chip = (key) => jsx(Button, { variant: 'ghost', size: 'micro', className: 'hermes-ncm-chip', 'aria-pressed': kind === key,
+    onClick: () => setKind(key), children: t(KIND_KEYS[key]) })
   return jsxs('div', { children: [
     jsx('div', { className: 'hermes-ncm-tabs', children: jsx(SearchField, { value: search, onChange: setSearch, placeholder: t('search'),
       trailingAction: pending ? jsx(GlyphSpinner, { ariaLabel: t('searching') }) : null }) }),
-    jsxs('div', { className: 'hermes-ncm-tabs', children: [
-      jsx(Button, { variant: 'ghost', size: 'micro', className: 'hermes-ncm-chip', 'aria-pressed': kind === 'song',
-        onClick: () => setKind('song'), children: t('kindSong') }),
-      jsx(Button, { variant: 'ghost', size: 'micro', className: 'hermes-ncm-chip', 'aria-pressed': kind === 'playlist',
-        onClick: () => setKind('playlist'), children: t('kindPlaylist') })
-    ] }),
+    jsxs('div', { className: 'hermes-ncm-tabs', children: [chip('song'), chip('artist'), chip('album'), chip('playlist'), chip('podcast')] }),
     jsx('div', { className: 'hermes-ncm-body', children: pending ? jsx('div', { className: 'hermes-ncm-hint', children: hint })
-      : kind === 'playlist' && playlists.length ? playlists.map(pl => jsx(PlaylistRow, { pl, onOpen: setOpenPl }, pl.id))
-      : kind !== 'playlist' && songs.length ? songs.map((row, i) => jsx(SongRow, { player, row, list: songs, index: i }, row.id))
+      : kind === 'playlist' && playlists.length ? playlists.map(pl => jsx(PlaylistRow, { pl, onOpen: p => setDrill({ type: 'playlist', pl: p }) }, pl.id))
+      : kind === 'artist' && artists.length ? artists.map(a => jsx(PlaylistRow, {
+          pl: { id: a.id, name: a.name, cover: a.cover,
+            creator: [a.alias, a.songCount ? t('tracksCount', a.songCount) : ''].filter(Boolean).join(' · ') },
+          onOpen: p => setDrill({ type: 'artist', id: p.id, name: p.name }) }, a.id))
+      : kind === 'album' && albums.length ? albums.map(a => jsx(PlaylistRow, {
+          pl: { id: a.id, name: a.name, cover: a.cover,
+            creator: [a.artist, a.trackCount ? t('tracksCount', a.trackCount) : ''].filter(Boolean).join(' · ') },
+          onOpen: p => setDrill({ type: 'album', id: p.id, name: p.name }) }, a.id))
+      : (kind === 'song' || kind === 'podcast') && songs.length ? songs.map((row, i) => jsx(SongRow, { player, row, list: songs, index: i }, row.id))
       : jsx('div', { className: 'hermes-ncm-hint', children: hint }) })
   ] })
+}
+const KIND_KEYS = { song: 'kindSong', playlist: 'kindPlaylist', artist: 'kindArtist', album: 'kindAlbum', podcast: 'kindPodcast' }
+
+function DrillOpen({ player, drill, onBack }) {
+  const t = usePluginI18n(ID)
+  const detail = useQuery({
+    queryKey: [ID, 'drill', drill.type, drill.id],
+    queryFn: () => player.post(`/${drill.type}`, { id: drill.id }),
+    staleTime: 300000, retry: false
+  })
+  const songs = detail.data?.ok ? detail.data.songs || [] : []
+  return jsx(InlineSongs, { player, title: detail.data?.name || drill.name || '', songs, onBack,
+    empty: detail.data && !detail.data.ok ? (detail.data.error || t('loadError')) : t('recEmpty') })
 }
 
 function PlaylistRow({ pl, onOpen }) {
@@ -809,16 +838,18 @@ function PlaylistsTab({ player }) {
     : rows.map(pl => jsx(PlaylistRow, { pl, onOpen: setSelected }, pl.id)) })
 }
 
-function InlineSongs({ player, title, songs, onBack }) {
+function InlineSongs({ player, title, songs, onBack, empty }) {
   const t = usePluginI18n(ID)
   return jsxs('div', { children: [
     jsxs('div', { className: 'hermes-ncm-plhead', children: [
       jsx(Button, { variant: 'ghost', size: 'micro', onClick: onBack, children: `‹ ${t('back')}` }),
-      jsx('span', { className: 'hermes-ncm-rowtitle', children: title })
+      jsx('span', { className: 'hermes-ncm-rowtitle', children: title }),
+      songs.length ? jsx(Button, { variant: 'ghost', size: 'micro', className: 'hermes-ncm-chip',
+        onClick: () => player.playFrom(songs, 0), children: t('playAll') }) : null
     ] }),
     jsx('div', { className: 'hermes-ncm-body', children: songs.length ? songs.map((row, i) =>
       jsx(SongRow, { player, row, list: songs, index: i }, `rec-${row.id}-${i}`))
-      : jsx('div', { className: 'hermes-ncm-hint', children: t('recEmpty') }) })
+      : jsx('div', { className: 'hermes-ncm-hint', children: empty || t('recEmpty') }) })
   ] })
 }
 
