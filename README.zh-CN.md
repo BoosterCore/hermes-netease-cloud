@@ -42,6 +42,32 @@ hermes plugins enable netease-cloud
 然后在 **Capabilities → Plugins（能力 → 插件）** 里打开「网易云音乐」。
 VIP 歌曲需要已登录的网易云 VIP 账号。
 
+## 一个网关、多个智能体（Profile）怎么用
+
+插件安装按智能体（profile）隔离，这是 Hermes 的设计。没装过的智能体不用查文档：
+状态栏图标照常显示，打开面板会看到提示和**一键复制的安装命令**，贴上运行即可。
+
+想一次给所有智能体铺齐：先看看自己有哪些智能体（`hermes profile list`，或桌面端
+智能体列表），再按名字逐个执行下面两条：
+
+```bash
+# Linux / macOS —— 把 alice、bob 换成你的智能体名
+for p in alice bob; do
+  hermes -p "$p" plugins install BoosterCore/hermes-netease-cloud && hermes -p "$p" plugins enable netease-cloud
+done
+```
+
+```powershell
+# Windows PowerShell —— 把 alice、bob 换成你的智能体名
+foreach ($p in "alice","bob") {
+  hermes -p $p plugins install BoosterCore/hermes-netease-cloud
+  hermes -p $p plugins enable netease-cloud
+}
+```
+
+每个智能体各自保留自己的网易云登录态。进阶玩法：把插件装进网关根目录
+（`~/.hermes/plugins/`），没有自己副本的智能体会自动共用这一份——全网关一套代码、一个登录。
+
 ## 登录教程（三选一）
 
 **方式 A · 扫码登录**

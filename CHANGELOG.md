@@ -16,6 +16,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
   codes are passed through instead of fake-empty success.
 - Album drill-down fix: tracks live in the top-level `songs` of `v1/album/{id}`
   (`album.songs` is always empty).
+- Docs: "Multiple agents (profiles) in one gateway" section — per-profile install
+  semantics, the built-in missing-backend hint, per-profile provisioning commands,
+  and the shared gateway-root fallback.
 
 ### Fixed
 - The new portal shell force-flattened the plugin's frosted-glass panel

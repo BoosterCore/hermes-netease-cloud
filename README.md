@@ -56,6 +56,34 @@ hermes plugins enable netease-cloud
 Then enable **NetEase Cloud Music** under **Capabilities → Plugins**.
 VIP tracks require a logged-in NetEase VIP account.
 
+## Multiple agents (profiles) in one gateway
+
+Plugin installs are per-profile by design: a profile without its own copy still shows the
+status-bar icon, but the panel opens with a hint and a one-click copyable install command —
+run it and you are done, no docs needed.
+
+To provision every profile up front instead, list your profiles (`hermes profile list`, or the
+Agents list in the desktop app) and run the pair for each profile name:
+
+```bash
+# Linux / macOS — replace alice, bob with your profile names
+for p in alice bob; do
+  hermes -p "$p" plugins install BoosterCore/hermes-netease-cloud && hermes -p "$p" plugins enable netease-cloud
+done
+```
+
+```powershell
+# Windows PowerShell — replace alice, bob with your profile names
+foreach ($p in "alice","bob") {
+  hermes -p $p plugins install BoosterCore/hermes-netease-cloud
+  hermes -p $p plugins enable netease-cloud
+}
+```
+
+Each profile keeps its own NetEase login. Profiles that have no copy of their own fall back
+to a plugin installed in the shared gateway root (`~/.hermes/plugins/`), so power users can
+install once there for a single gateway-wide copy with one shared login.
+
 ## Login (pick one)
 
 **Option A · QR code** — open the 账号 (Account) tab and scan with the
