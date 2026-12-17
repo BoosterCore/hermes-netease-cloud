@@ -6,6 +6,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-19
+
 ### Added
 - Three new search tabs: artists, albums, podcasts (bilingual). Artists/albums drill
   down (top-50 hot songs / full album tracks, with Play All); podcasts search returns

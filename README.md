@@ -26,7 +26,7 @@ spirit of the built-in Radio plugin.
 
 ## Features
 
-- 🔎 **Search** songs and playlists (two tabs: Songs / Playlists)
+- 🔎 **Search** across five kinds: songs, playlists, artists, albums, podcasts (artists/albums drill down, podcasts play directly)
 - ✨ **For You tab** (login required): Daily Recommendations (30 songs),
   Personal FM, and recommended playlists — including the official Private Radar
 - ▶️ **Playback controls**: play / pause / previous / next, progress bar,
